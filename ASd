@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>لعبة الحروف الذهبية والفضية</title>
+  <style>
+    body {
+      font-family: 'Tajawal', sans-serif;
+      background: radial-gradient(circle at top, #2a0845, #20002c);
+      color: white;
+      text-align: center;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #game-container {
+      width: 95%;
+      max-width: 420px;
+      background: rgba(255, 255, 255, 0.07);
+      border-radius: 16px;
+      padding: 15px;
+      box-shadow: 0 0 20px rgba(255, 215, 0, 0.25);
+    }
+
+    button, select {
+      background-color: #7b2cbf;
+      color: white;
+      border: none;
+      padding: 8px 14px;
+      margin: 5px;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+
+    button:hover {
+      background-color: #9d4edd;
+    }
+
+    #letters {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-top: 15px;
+    }
+
+    .letter {
+      font-size: 22px;
+      padding: 15px;
+      border-radius: 8px;
+      background: #3c096c;
+      color: white;
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+
+    .letter:hover {
+      transform: scale(1.1);
+    }
+
+    .gold {
+      background: linear-gradient(145deg, #ffcc00, #ffb700);
+      color: #fff;
+    }
+
+    .silver {
+      background: linear-gradient(145deg, #c0c0c0, #b0b0b0);
+      color: #fff;
+    }
+
+    .marked {
+      background: #ff0000;
+      text-decoration: line-through;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    #bottom-controls {
+      margin-top: 20px;
+    }
+
+    #remaining-count {
+      font-size: 18px;
+      color: #ffd700;
+    }
+
+    #winners {
+      margin-top: 20px;
+      background: rgba(0, 0, 0, 0.3);
+      border-radius: 10px;
+      padding: 10px;
+    }
+
+    #scoreboard {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .score-item {
+      background: rgba(255,255,255,0.1);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 14px;
+      box-shadow: 0 0 5px rgba(255,255,255,0.1);
+    }
+
+    .active-turn {
+      border: 2px solid gold;
+      background: rgba(255,215,0,0.2);
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <h1>🎯 لعبة الحروف 🎯</h1>
+
+    <div id="settings">
+      <label>عدد الحروف الذهبية (50 نقطة)</label>
+      <select id="gold-count">
+        <option value="3">3</option>
+        <option value="5" selected>5</option>
+        <option value="7">7</option>
+      </select>
+
+      <label>عدد الحروف الفضية (20 نقطة)</label>
+      <select id="silver-count">
+        <option value="3">3</option>
+        <option value="5" selected>5</option>
+        <option value="7">7</option>
+      </select>
+
+      <div id="players-section">
+        <h3>اللاعبون</h3>
+        <div id="players-list"></div>
+        <button id="add-player">➕ إضافة لاعب</button>
+      </div>
+
+      <button id="start-btn">ابدأ اللعبة ▶️</button>
+    </div>
+
+    <div id="game-board" class="hidden">
+      <div id="scoreboard"></div>
+      <div id="turn-info"></div>
+      <div id="letters"></div>
+      <p id="question"></p>
+
+      <div id="answer-section" class="hidden">
+        <label>من أجاب أولاً؟</label>
+        <select id="answered-first"></select>
+        <button id="confirm-answer">تأكيد</button>
+        <button id="change-question">🔄 تغيير السؤال</button>
+      </div>
+
+      <div id="bottom-controls">
+        <p id="remaining-count"></p>
+        <button id="reset-btn">🔁 لعبة جديدة</button>
+      </div>
+
+      <div id="winners" class="hidden"></div>
+    </div>
+  </div>
+
+  <script>
+    const arabicLetters = [
+      'ا','ب','ت','ث','ج','ح','خ','د','ذ','ر','ز','س','ش','ص','ض','ط','ظ','ع','غ','ف','ق','ك','ل','م','ن','هـ','و','ي'
+    ];
+
+    const startBtn = document.getElementById("start-btn");
+    const addPlayerBtn = document.getElementById("add-player");
+    const playersList = document.getElementById("players-list");
+    const gameBoard = document.getElementById("game-board");
+    const settings = document.getElementById("settings");
+    const lettersDiv = document.getElementById("letters");
+    const questionP = document.getElementById("question");
+    const answerSection = document.getElementById("answer-section");
+    const answeredFirstSelect = document.getElementById("answered-first");
+    const confirmAnswerBtn = document.getElementById("confirm-answer");
+    const changeQuestionBtn = document.getElementById("change-question");
+    const turnInfo = document.getElementById("turn-info");
+    const remainingCount = document.getElementById("remaining-count");
+    const resetBtn = document.getElementById("reset-btn");
+    const winnersDiv = document.getElementById("winners");
+    const scoreboardDiv = document.getElementById("scoreboard");
+
+    let players = [];
+    let currentTurn = 0;
+    let goldLetters = [];
+    let silverLetters = [];
+    let scores = {};
+    let remainingLetters = [];
+    let waitingForAnswer = false;
+    let currentLetter = '';
+
+    addPlayerBtn.onclick = () => {
+      const num = players.length + 1;
+      if (num <= 10) {
+        const input = document.createElement("input");
+        input.placeholder = `اسم اللاعب ${num}`;
+        input.id = `player-${num}`;
+        input.classList.add("player-input");
+        input.style.margin = "4px";
+        input.style.padding = "5px";
+        playersList.appendChild(input);
+      }
+    };
+
+    startBtn.onclick = startGame;
+    resetBtn.onclick = resetGame;
+    confirmAnswerBtn.onclick = confirmAnswer;
+    changeQuestionBtn.onclick = changeQuestion;
+
+    function startGame() {
+      const goldCount = parseInt(document.getElementById("gold-count").value);
+      const silverCount = parseInt(document.getElementById("silver-count").value);
+      players = Array.from(document.querySelectorAll(".player-input")).map(i => i.value || `لاعب ${i.id.split('-')[1]}`);
+      scores = {};
+      players.forEach(p => scores[p] = 0);
+      currentTurn = 0;
+      goldLetters = randomPick(arabicLetters, goldCount);
+      const remain = arabicLetters.filter(l => !goldLetters.includes(l));
+      silverLetters = randomPick(remain, silverCount);
+      remainingLetters = [...arabicLetters];
+      waitingForAnswer = false;
+      renderBoard();
+      updateTurn();
+      updateRemaining();
+      updateScoreboard();
+      settings.classList.add("hidden");
+      gameBoard.classList.remove("hidden");
+      winnersDiv.classList.add("hidden");
+    }
+
+    function renderBoard() {
+      lettersDiv.innerHTML = "";
+      arabicLetters.forEach(letter => {
+        const btn = document.createElement("div");
+        btn.classList.add("letter");
+        btn.textContent = letter;
+        if (goldLetters.includes(letter)) btn.classList.add("gold");
+        else if (silverLetters.includes(letter)) btn.classList.add("silver");
+        btn.onclick = () => selectLetter(btn, letter);
+        lettersDiv.appendChild(btn);
+      });
+    }
+
+    function selectLetter(btn, letter) {
+      if (btn.classList.contains("marked") || waitingForAnswer) return;
+      btn.classList.add("marked");
+      remainingLetters = remainingLetters.filter(l => l !== letter);
+      updateRemaining();
+      const player = players[currentTurn];
+      if (goldLetters.includes(letter)) {
+        scores[player] += 50;
+        nextTurn();
+      } else if (silverLetters.includes(letter)) {
+        scores[player] += 20;
+        nextTurn();
+      } else {
+        showQuestion(letter);
+      }
+      updateScoreboard();
+      if (remainingLetters.length === 0) showWinners();
+    }
+
+    function showQuestion(letter) {
+      currentLetter = letter;
+      const types = [
+        "اسم حيوان", 
+        "اسم جماد", 
+        "اسم إنسان", 
+        "اسم بلد",
+        "اسم لاعب كرة قدم",
+        "اسم مدرب",
+        "اسم نادي كرة قدم"
+      ];
+      const randomType = types[Math.floor(Math.random() * types.length)];
+      questionP.textContent = `${randomType} يبدأ بحرف "${letter}"؟`;
+      answerSection.classList.remove("hidden");
+      answeredFirstSelect.innerHTML = "";
+      players.forEach(p => {
+        const option = document.createElement("option");
+        option.value = p;
+        option.textContent = p;
+        answeredFirstSelect.appendChild(option);
+      });
+      waitingForAnswer = true;
+    }
+
+    function confirmAnswer() {
+      const selected = answeredFirstSelect.value;
+      scores[selected] += 10;
+      answerSection.classList.add("hidden");
+      questionP.textContent = "";
+      waitingForAnswer = false;
+      updateScoreboard();
+      nextTurn();
+      if (remainingLetters.length === 0) showWinners();
+    }
+
+    function changeQuestion() {
+      const types = [
+        "اسم حيوان", 
+        "اسم جماد", 
+        "اسم إنسان", 
+        "اسم بلد",
+        "اسم لاعب كرة قدم",
+        "اسم مدرب",
+        "اسم نادي كرة قدم"
+      ];
+      const randomType = types[Math.floor(Math.random() * types.length)];
+      questionP.textContent = `${randomType} يبدأ بحرف "${currentLetter}"؟`;
+    }
+
+    function updateTurn() {
+      turnInfo.textContent = `🎯 دور اللاعب: ${players[currentTurn]}`;
+      updateScoreboard();
+    }
+
+    function nextTurn() {
+      currentTurn = (currentTurn + 1) % players.length;
+      updateTurn();
+    }
+
+    function updateRemaining() {
+      remainingCount.textContent = `🧩 الحروف المتبقية: ${remainingLetters.length}`;
+    }
+
+    function updateScoreboard() {
+      scoreboardDiv.innerHTML = "";
+      players.forEach((p, i) => {
+        const div = document.createElement("div");
+        div.classList.add("score-item");
+        if (i === currentTurn) div.classList.add("active-turn");
+        div.textContent = `${p}: ${scores[p]} نقطة`;
+        scoreboardDiv.appendChild(div);
+      });
+    }
+
+    function showWinners() {
+      winnersDiv.classList.remove("hidden");
+      const sorted = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+      winnersDiv.innerHTML = "<h3>🏆 الترتيب النهائي</h3>";
+      sorted.forEach(([name, score], i) => {
+        winnersDiv.innerHTML += `<p>${i + 1}. ${name} — ${score} نقطة</p>`;
+      });
+    }
+
+    function resetGame() {
+      settings.classList.remove("hidden");
+      gameBoard.classList.add("hidden");
+      playersList.innerHTML = "";
+    }
+
+    function randomPick(arr, num) {
+      return arr.sort(() => 0.5 - Math.random()).slice(0, num);
+    }
+  </script>
+</body>
+</html>
